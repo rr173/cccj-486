@@ -228,7 +228,9 @@ class Repo:
         out: dict[str, int] = {}
         for table in ("sites", "works", "segments", "track_revisions", "conflicts",
                       "authorizations", "revocations", "releases", "release_cues",
-                      "sync_batches", "sync_rejections", "outbox"):
+                      "sync_batches", "sync_rejections", "outbox",
+                      "live_rooms", "live_ops", "live_cues", "live_confirmations",
+                      "live_confirmed_cues", "live_outbox"):
             row = self.fetchone(f"SELECT COUNT(*) AS n FROM {table}")
             out[table] = int(row["n"]) if row else 0
         return out

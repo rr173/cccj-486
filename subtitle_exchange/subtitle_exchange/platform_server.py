@@ -12,8 +12,9 @@
 
 站点同步（X-Site-Id + X-Site-Token）：
 - POST /api/sync/batch
+- POST /api/live/rooms/<room>/ops        （直播字幕草稿/校对操作，连续序号、可乱序）
 
-管理端（X-Admin-Token）：
+导播/管理端（X-Admin-Token）：
 - POST /api/works
 - POST /api/import                 （直接导入 SRT/WebVTT/帧率交换 JSON/清单）
 - POST /api/manifest/import        （清单回导并恢复治理状态）
@@ -24,6 +25,17 @@
 - POST /api/publish
 - GET  /api/releases?work_id=
 - GET  /api/releases/<rid>/manifest
+- POST /api/live/rooms                     （以已有作品开设直播房间）
+- GET  /api/live/rooms[?work_id=] / GET /api/live/rooms/<room>
+- POST /api/live/rooms/<room>/switches     （安排/改派未确认时刻的接管站）
+- POST /api/live/rooms/<room>/confirmations（确认至某节目时刻，整批生效）
+- GET  /api/live/rooms/<room>/confirmations
+- GET  /api/live/rooms/<room>/ops[?site_id=&status=]（含被拒绝的违规操作）
+- GET  /api/live/rooms/<room>/seq-conflicts（同序号不同内容的拒绝记录）
+- GET  /api/live/rooms/<room>/cues[?site_id=]（当前草稿）
+
+观众端（X-Audience-Token，与导播/站点权限分离）：
+- GET  /public/live/rooms/<room>/feed?cursor=&limit=（已确认批次游标分页）
 """
 
 from __future__ import annotations
@@ -37,6 +49,7 @@ from .admin import AdminService
 from .db import Database, init_db
 from .errors import AuthError, NotFound, SubxError, ValidationError
 from .ingest import build_ops_for_content
+from .live import LiveService, ProofreadMissing
 from .publish import ARTIFACT_KEYS, CONTENT_TYPES, Publisher, artifact_filenames
 from .repository import Repo
 from .sync import SyncService
@@ -44,13 +57,15 @@ from .web import JsonHandler, make_server, safe_join_within
 
 
 def create_platform_server(db_path: str, public_root: str, host: str = "127.0.0.1",
-                           port: int = 18080, admin_token: str = "subx-admin-token"):
+                           port: int = 18080, admin_token: str = "subx-admin-token",
+                           audience_token: str = "subx-audience-token"):
     db: Database = init_db(db_path)
     public_root = os.path.abspath(public_root)
     os.makedirs(public_root, exist_ok=True)
     repo = Repo(db)
     admin = AdminService(db)
     publisher = Publisher(db, public_root)
+    live = LiveService(db)
 
     class PlatformHandler(JsonHandler):
         handler_name = "platform"
@@ -59,7 +74,12 @@ def create_platform_server(db_path: str, public_root: str, host: str = "127.0.0.
         def _require_admin(self) -> None:
             token = self.bearer_or_header("X-Admin-Token")
             if not token or not hmac.compare_digest(token, admin_token):
-                raise AuthError("需要有效的 X-Admin-Token")
+                raise AuthError("需要有效的 X-Admin-Token（导播/管理）")
+
+        def _require_audience(self) -> None:
+            token = self.bearer_or_header("X-Audience-Token")
+            if not token or not hmac.compare_digest(token, audience_token):
+                raise AuthError("需要有效的 X-Audience-Token（观众）")
 
         def _authenticate_site(self) -> dict[str, Any]:
             site_id = self.headers.get("X-Site-Id", "")
@@ -99,6 +119,20 @@ def create_platform_server(db_path: str, public_root: str, host: str = "127.0.0.
                 elif path == "/api/sync/rejections":
                     self._require_admin()
                     self.send_json({"rejections": repo.list_rejections(q.get("batch_id"))})
+                elif path == "/api/live/rooms":
+                    self._require_admin()
+                    self.send_json({"rooms": live.list_rooms(q.get("work_id"))})
+                elif path.startswith("/api/live/rooms/"):
+                    self._require_admin()
+                    self._handle_live_get(path, q)
+                elif path.startswith("/public/live/rooms/") and path.endswith("/feed"):
+                    self._require_audience()
+                    room_id = path.split("/")[4]
+                    try:
+                        limit = int(q.get("limit", "5") or "5")
+                    except ValueError:
+                        raise ValidationError("limit 必须是整数") from None
+                    self.send_json(live.feed(room_id, q.get("cursor"), limit))
                 elif path == "/api/releases":
                     self._require_admin()
                     wid = q.get("work_id")
@@ -234,10 +268,83 @@ def create_platform_server(db_path: str, public_root: str, host: str = "127.0.0.
                     result = publisher.publish(body["work_id"], note=body.get("note"),
                                               release_id=body.get("release_id"))
                     self.send_json({"ok": True, "publish": result}, 201)
+                elif path == "/api/live/rooms":
+                    self._require_admin()
+                    body = self.read_json()
+                    room = live.create_room(body.get("room_id"), body.get("work_id"),
+                                            body.get("halls") or [],
+                                            body.get("initial_hall") or "")
+                    self.send_json({"ok": True, "room": room}, 201)
+                elif path.startswith("/api/live/rooms/"):
+                    self._handle_live_post(path)
                 else:
                     raise NotFound(f"未知路径 {path}")
             except Exception as exc:  # noqa: BLE001
                 self.handle_error(exc)
+
+        # ---------------- 直播路由 ----------------
+        def _handle_live_get(self, path: str, q: dict[str, str]) -> None:
+            # /api/live/rooms/<room>[/<sub>]
+            parts = path.strip("/").split("/")
+            room_id = parts[3] if len(parts) >= 4 else ""
+            sub = parts[4] if len(parts) >= 5 else ""
+            if not room_id:
+                raise NotFound("缺少房间 id")
+            if sub == "":
+                self.send_json({"room": live.get_room(room_id)})
+            elif sub == "confirmations":
+                self.send_json({"room_id": room_id,
+                                "confirmations": live.list_confirmations(room_id)})
+            elif sub == "ops":
+                self.send_json({"room_id": room_id,
+                                "ops": live.list_ops(room_id, q.get("site_id"),
+                                                     q.get("status"))})
+            elif sub == "seq-conflicts":
+                self.send_json({"room_id": room_id,
+                                "seq_conflicts": live.list_seq_conflicts(room_id)})
+            elif sub == "cues":
+                self.send_json({"room_id": room_id,
+                                "cues": live.list_draft_cues(room_id, q.get("site_id"))})
+            elif sub == "switches":
+                self.send_json({"room_id": room_id,
+                                "switches": live.get_room(room_id)["switches"]})
+            else:
+                raise NotFound(f"未知直播查询 {path}")
+
+        def _handle_live_post(self, path: str) -> None:
+            # /api/live/rooms/<room>/<action>
+            parts = path.strip("/").split("/")
+            if len(parts) != 5:
+                raise NotFound(f"未知直播路径 {path}")
+            room_id, action = parts[3], parts[4]
+            if action == "ops":
+                # 站点身份提交（每房间每站点连续序号）
+                site = self._authenticate_site()
+                body = self.read_json()
+                ops = body.get("ops")
+                if ops is None:
+                    ops = [body] if "seq" in body else []
+                resp = live.submit_ops(room_id, site["site_id"], ops)
+                self.send_json(resp, status=int(resp.get("http_status", 200)))
+                return
+            self._require_admin()
+            body = self.read_json()
+            if action == "switches":
+                result = live.schedule_switch(room_id, body.get("at_ms"),
+                                              body.get("site_id") or "")
+                self.send_json(result, 201 if not result.get("idempotent_replay") else 200)
+            elif action == "confirmations":
+                try:
+                    batch = live.confirm(room_id, body.get("confirm_id") or "",
+                                         body.get("to_ms"))
+                except ProofreadMissing as exc:
+                    self.send_json({"ok": False, "error_code": exc.code,
+                                    "error": str(exc), "missing": exc.missing},
+                                   status=exc.http_status)
+                    return
+                self.send_json(batch, 200 if batch.get("idempotent_replay") else 201)
+            else:
+                raise NotFound(f"未知直播操作 {path}")
 
         # ---------------- 公共文件 ----------------
         def _serve_public_file(self, path: str) -> None:

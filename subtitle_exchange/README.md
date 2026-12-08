@@ -4,13 +4,18 @@
 平台导入**有帧率的字幕交换文件**与**带毫秒时刻的 WebVTT**，按译者授权决定
 译文可见范围，交付标准 **SRT / WebVTT** 与一份**可重新导入的伴随清单 `manifest.json`**。
 
+v1.1 新增**直播房间**：社区会堂转播正在进行的活动时，主会堂断线可由导播从指定
+节目时刻切给备用会堂；各会堂按房间录入直播字幕草稿并声明校对进度，平台按
+连续序号接收（可乱序）、按切点分段确认，观众按游标分页续读已确认字幕，
+断线重连后接着看。
+
 - 仅依赖 Python 3.10+ 标准库 + SQLite（无需 pip 安装任何第三方包）。
 - 站点端与平台端是**两个相互独立的 HTTP 进程、两个相互独立的 SQLite 文件**，
   可分别启动、杀死、重启，状态全部持久化。
-- 端到端可重跑验收：`./run_acceptance.sh`（或 `python3 scripts/acceptance.py`），
-  最终结果 **145/145 检查通过**；另有 27 个单元测试与 7 份独立解析器验收报告
-  （R1/R2/R3/R4、特殊 VTT/SRT、独立平台帧率直导）全部 ok
-  （见 `runtime/acceptance/acceptance-report.json` 与 `runtime/acceptance/reports/`）。
+- 端到端可重跑验收：`./run_acceptance.sh`（字幕同步/授权/发布，**145/145 通过**）
+  与 `./run_acceptance_live.sh`（直播交接/乱序校对/观众重连，**54/54 通过**）；
+  另有 54 个单元测试与 7 份独立解析器验收报告全部 ok
+  （见 `runtime/acceptance/acceptance-report.json`、`runtime/acceptance-live/acceptance-live-report.json`）。
 
 ---
 
@@ -18,11 +23,13 @@
 
 ```bash
 cd /workspace/subtitle_exchange
-./run_acceptance.sh            # 重新生成样例 -> 清空 runtime/acceptance -> 跑全部场景
+./run_acceptance.sh            # 字幕同步/授权/发布：重新生成样例 -> 清空 runtime/acceptance -> 跑全部场景
+./run_acceptance_live.sh       # 直播房间：清空 runtime/acceptance-live -> 交接/乱序校对/观众重连
 # 或：
 python3 scripts/make_samples.py
 python3 scripts/acceptance.py
-python3 -m unittest discover -s tests -v     # 27 个单元测试
+python3 scripts/acceptance_live.py
+python3 -m unittest discover -s tests -v     # 54 个单元测试
 ```
 
 验收脚本自动完成（全部断言并写报告）：
@@ -53,11 +60,17 @@ runtime/acceptance/
   public/<WORK>/releases/<rid>/*.srt|*.vtt|manifest.json
   reports/verify-*.json       # 独立解析器验收报告
   logs/*.log                  # 三个 HTTP 后端的 stdout/stderr
-  acceptance-report.json      # 141 项检查的结构化结果
+  acceptance-report.json      # 145 项检查的结构化结果
   run_info.json               # 本次动态端口与令牌
+
+runtime/acceptance-live/
+  platform.db                 # 平台 SQLite（含 live_* 直播表）
+  sites/hall-a.db, hall-b.db  # 站点 SQLite（含 live_outbox 直播发件箱）
+  logs/*.log                  # 平台与站端日志（含各自重启记录）
+  acceptance-live-report.json # 54 项直播检查的结构化结果
 ```
 
-脚本每次启动清空 `runtime/acceptance/`，因此可反复重跑；端口动态分配，不依赖固定端口。
+脚本每次启动清空对应 runtime 目录，因此可反复重跑；端口动态分配，不依赖固定端口。
 
 ---
 
@@ -94,6 +107,26 @@ python3 launch_site.py serve-site --db runtime/demo/hall-b.db \
 > 隔离模式也可运行（验收脚本正是以 `-I` 拉起后端）。
 
 手动体验完整数据流可直接参考 `scripts/acceptance.py` 的 HTTP 调用序列；
+直播房间的完整调用序列见 `scripts/acceptance_live.py`。直播最小示例：
+
+```bash
+# 导播开设房间（hall-a 初始主会堂，hall-b 备用），安排 10s 处切给 hall-b
+curl -X POST localhost:18080/api/live/rooms -H "X-Admin-Token: admin-demo-token" -d \
+  '{"room_id":"LR-1","work_id":"W-QS-01","halls":["hall-a","hall-b"],"initial_hall":"hall-a"}'
+curl -X POST localhost:18080/api/live/rooms/LR-1/switches -H "X-Admin-Token: admin-demo-token" -d \
+  '{"at_ms":10000,"site_id":"hall-b"}'
+# hall-a 站端录入草稿并声明校对到 10s（断网也可录，恢复后 /site/live/sync 续发）
+curl -X POST localhost:18081/site/live/op -d \
+  '{"room_id":"LR-1","op":{"kind":"upsert","cue_id":"a1","start_ms":0,"end_ms":4000,"text":"晚上好"}}'
+curl -X POST localhost:18081/site/live/op -d \
+  '{"room_id":"LR-1","op":{"kind":"proofread","upto_ms":10000}}'
+curl -X POST localhost:18081/site/live/sync -d '{"room_id":"LR-1"}'
+# hall-b 校对到 20s 后，导播确认至 20s；观众按游标续读
+curl -X POST localhost:18080/api/live/rooms/LR-1/confirmations -H "X-Admin-Token: admin-demo-token" -d \
+  '{"confirm_id":"CF-1","to_ms":20000}'
+curl "localhost:18080/public/live/rooms/LR-1/feed?limit=5" -H "X-Audience-Token: subx-audience-token"
+```
+
 也可用 CLI 直接导入/发布/授权/撤回/审核：
 
 ```bash
@@ -127,6 +160,7 @@ subtitle_exchange/
   visibility.py        # 授权覆盖判定、(priority,version,granted_at) 版本优先级、撤回作用域扣除
   ingest.py            # 三种文件 -> 统一 sync ops；帧换算落地；VTT 双语分隔约定
   sync.py              # 批次幂等、修订不可变、跨站冲突、审核锁定守卫、旧回放拒绝、站点本地落库
+  live.py              # 直播房间：切点时间轴、连续序号乱序接收、校对守卫、原子确认快照、观众游标、站端直播发件箱
   admin.py             # 站点注册/作品/授权/撤回/审核锁定服务
   publish.py           # 可见范围视图 -> 6 个真实文件 + manifest + release_cues + 索引（同事务）
   httpclient.py        # 标准库 JSON HTTP 客户端（站点同步用）
@@ -136,11 +170,13 @@ subtitle_exchange/
   cli.py               # 全部命令行子命令
 scripts/
   make_samples.py      # 单一 cue 表生成全部样例（时间与换算共用 timecode）
-  acceptance.py        # 141 项端到端可重跑验收（编排进程/重启/HTTP/独立验收器）
+  acceptance.py        # 145 项端到端可重跑验收（编排进程/重启/HTTP/独立验收器）
+  acceptance_live.py   # 54 项直播验收：交接/乱序校对/确认/观众重连（真实 HTTP、独立重启）
   independent_verify.py# 与生产代码完全独立的第二套 SRT/VTT 解析器 + 文件/API/索引一致性核对
-tests/                 # 27 个 unittest（时间、往返、授权、冲突锁定、发布与清单复现）
+tests/                 # 54 个 unittest（时间、往返、授权、冲突锁定、发布与清单复现、直播房间）
 samples/               # 生成的样例与 special_expected.json 期望值
-run_acceptance.sh      # 一键入口
+run_acceptance.sh      # 一键入口（字幕同步/发布）
+run_acceptance_live.sh # 一键入口（直播房间）
 ```
 
 数据流：
@@ -237,6 +273,52 @@ run_acceptance.sh      # 一键入口
 重叠原因、帧率与原始帧号、精确有理毫秒与舍入声明、修订谱系/站点/冲突/锁定、
 授权与撤回及版本优先级、可见性决定性授权、cue 内行结构（含空行边界语义）。
 
+### 4.6 直播房间：会堂交接、校对确认与观众续读
+
+社区会堂转播**正在进行**的活动时，主会堂断线可由导播切给备用会堂；
+各会堂录入的直播字幕经平台按序接收、按切点分段确认后，观众按游标续读。
+
+- **房间**：`POST /api/live/rooms` 以**已有作品**开设，指定参与会堂（已注册站点）
+  与初始主会堂；节目轴从 0 毫秒开始。同一作品可开多个房间，
+  各房间的切点、确认、观众进度完全独立。
+- **字幕草稿与校对（站端）**：`POST /site/live/op` 按房间录入
+  `upsert`（半开区间 `[start_ms,end_ms)` + 显示文本，同一 `cue_id` 即替换）、
+  `delete`（同一 `cue_id` 删除）、`proofread`（声明已校对到节目轴某时刻）。
+  操作先落本站 SQLite（`live_outbox` + 本地镜像），**断网可录、重启后续发**；
+  `POST /site/live/sync` 按序推送，平台结果（含拒绝原因）回写发件箱可查询。
+- **平台按序接收**：每 `(room, site)` 独立连续序号，请求可乱序到达——
+  缺前序的操作先排队，前序齐全且都有处理结果后才承认后续校对声明；
+  相同序号重送同一内容只处理一次（幂等返回首次结果）；
+  相同序号提交不同内容 → `409 seq_conflict` 并写入
+  `live_seq_conflicts`（`GET .../seq-conflicts` 可查询）。
+- **校对守卫**：校对水位单调不减（后退 → `rejected: proofread_regress`）；
+  新增/替换/删除不得改变已校对范围 `[0, upto_ms)` 内的字幕
+  （违反 → `rejected: proofread_range_locked`）。
+  违规操作的拒绝结果经 `GET .../ops?status=rejected` 可查询，
+  该序号已被消耗，**后续序号照常处理**。
+- **导播切点**：`POST .../switches {at_ms, site_id}` 在**尚未确认**的节目时刻
+  安排或改派接管站；同一切点重发同会堂幂等，改派不影响其他已安排切点；
+  已确认区间（`at_ms < confirmed_to`）→ `409 confirmed_range_locked`。
+- **确认**：`POST .../confirmations {confirm_id, to_ms}` 把
+  `[confirmed_to, to_ms)` 按切点分段；每段须由该时段负责会堂校对到段末——
+  **没有字幕的空段同样需要该会堂的校对声明**。未齐备 →
+  `409 proofread_missing` 并列出缺哪个会堂的哪段，观众可读进度保持原样。
+  齐备时同一事务内整批生效：写入确认行、时段划分，并把各段负责会堂
+  当时的草稿**按有效区间截取**（跨交接点/批次边界的字幕被截到段末）
+  快照为观众可见内容。`confirm_id` 幂等：重试已成功的确认返回原批次；
+  同 `confirm_id` 不同 `to_ms` → `409 confirm_id_conflict`；
+  `to_ms` 不前进 → `409 already_confirmed`。
+  并行交接与确认由 `BEGIN IMMEDIATE` 事务串行化，同样遵守已确认边界。
+- **观众续读**：`GET /public/live/rooms/<room>/feed?cursor=&limit=`
+  按节目时间返回已确认批次（时段 + 截取后的字幕）；
+  游标是上一批的确认终点，**空批次也能推进游标**。
+  已交付批次是不可变快照：站点补传、导播改派未确认区、平台重启后，
+  按原游标重读结果一致（验收逐字节比对）。
+- **权限分离**：导播管理用 `X-Admin-Token`，站点提交用
+  `X-Site-Id`/`X-Site-Token`（且必须是该房间参与会堂，否则 403），
+  观众读取用独立的 `X-Audience-Token`（`serve-platform --audience-token`）；
+  三类令牌互不通用（验收逐项断言 401/403）。
+
 ---
 
 ## 5. HTTP API 摘要
@@ -259,10 +341,33 @@ run_acceptance.sh      # 一键入口
 `POST /site/sync`（推送 outbox）、
 `GET /site/segments[?work_id=]`、`GET /site/segments/<key>`、`GET /site/outbox`、`GET /health`。
 
+直播：`POST /site/live/op`（`{room_id, seq?, op:{kind,...}}`，seq 可省略自动连续编号）、
+`POST /site/live/sync`（按序推送待发操作，平台不可达则保持 pending）、
+`GET /site/live/outbox[?room_id=&status=]`（含平台返回的处理结果）、
+`GET /site/live/rooms/<room>/state`（本地草稿镜像与下一序号）。
+
 ### 平台站点同步（`X-Site-Id` + `X-Site-Token`）
 
 `POST /api/sync/batch`，体为 `{batch_id, site_id, operations:[...]}`；
 `batch_id` 幂等；锁定片段的非法旧回放返回 409。
+
+直播：`POST /api/live/rooms/<room>/ops`，体为 `{ops:[{seq,kind,...}]}`；
+每房间每站点连续序号、可乱序；逐 op 返回 `applied/rejected/queued/seq_conflict`。
+
+### 平台直播（导播：`X-Admin-Token`；观众：`X-Audience-Token`）
+
+| 方法路径 | 说明 |
+|---|---|
+| `POST /api/live/rooms` | 以已有作品开设房间 `{room_id, work_id, halls[], initial_hall}` |
+| `GET /api/live/rooms[?work_id=]` / `GET /api/live/rooms/<room>` | 房间列表/详情（切点、校对水位、下一序号、确认进度） |
+| `POST /api/live/rooms/<room>/switches` | 安排/改派切点 `{at_ms, site_id}`（已确认区间 409） |
+| `GET /api/live/rooms/<room>/switches` | 切点列表 |
+| `POST /api/live/rooms/<room>/confirmations` | 确认至 `to_ms`（`confirm_id` 幂等；未齐备 409 返回缺失时段） |
+| `GET /api/live/rooms/<room>/confirmations` | 已确认批次列表 |
+| `GET /api/live/rooms/<room>/ops[?site_id=&status=]` | 操作流水（含被拒绝的违规操作与原因） |
+| `GET /api/live/rooms/<room>/seq-conflicts` | 同序号不同内容的拒绝记录 |
+| `GET /api/live/rooms/<room>/cues[?site_id=]` | 当前草稿 |
+| `GET /public/live/rooms/<room>/feed?cursor=&limit=` | 观众游标分页（已确认批次，按节目时间） |
 
 ### 平台管理（`X-Admin-Token`，默认 `subx-admin-token`，验收用 `admin-demo-token`）
 
@@ -293,9 +398,10 @@ run_acceptance.sh      # 一键入口
 ## 7. 测试与重跑
 
 ```bash
-python3 -m unittest discover -s tests -v     # 27 项
+python3 -m unittest discover -s tests -v     # 54 项
 python3 scripts/independent_verify.py --help # 独立验收器可对任意运行中的平台+release 目录使用
-./run_acceptance.sh                         # 全量端到端，幂等可重跑
+./run_acceptance.sh                         # 全量端到端（字幕同步/授权/发布），幂等可重跑
+./run_acceptance_live.sh                    # 直播房间端到端（交接/乱序校对/观众重连），幂等可重跑
 ```
 
 环境无 ffmpeg，因此“公开格式可播放”由两套严格语法解析器

@@ -16,6 +16,7 @@ from .db import Database, init_db, utc_now_iso
 from .errors import NotFound, ValidationError
 from .httpclient import HttpError, request_json
 from .ingest import build_ops_for_content, edit_op
+from .live import LiveSiteStore
 from .repository import Repo
 from .sync import store_ops_in_site_db
 from .web import JsonHandler, make_server
@@ -26,6 +27,7 @@ def create_site_server(db_path: str, site_id: str, site_token: str,
                        port: int = 18081):
     db: Database = init_db(db_path)
     repo = Repo(db)
+    live_store = LiveSiteStore(db)
     platform_url = platform_url.rstrip("/")
 
     class SiteHandler(JsonHandler):
@@ -57,6 +59,14 @@ def create_site_server(db_path: str, site_id: str, site_token: str,
                     self.send_json({"segment": seg, "revisions": repo.list_revisions(key)})
                 elif path == "/site/outbox":
                     self.send_json({"outbox": repo.list_outbox(q.get("status"))})
+                elif path == "/site/live/outbox":
+                    self.send_json({"site_id": site_id,
+                                    "live_outbox": live_store.list_outbox(
+                                        q.get("room_id"), q.get("status"))})
+                elif path.startswith("/site/live/rooms/"):
+                    room_id = path.split("/")[4]
+                    self.send_json({"site_id": site_id,
+                                    "state": live_store.local_state(room_id)})
                 else:
                     raise NotFound(f"未知路径 {path}")
             except Exception as exc:  # noqa: BLE001
@@ -72,10 +82,69 @@ def create_site_server(db_path: str, site_id: str, site_token: str,
                     self._handle_edit()
                 elif path == "/site/sync":
                     self._handle_sync()
+                elif path == "/site/live/op":
+                    self._handle_live_op()
+                elif path == "/site/live/sync":
+                    self._handle_live_sync()
                 else:
                     raise NotFound(f"未知路径 {path}")
             except Exception as exc:  # noqa: BLE001
                 self.handle_error(exc)
+
+        # ---------------- 直播：离线录入一条操作 ----------------
+        def _handle_live_op(self) -> None:
+            body = self.read_json()
+            room_id = body.get("room_id")
+            if not room_id:
+                raise ValidationError("缺少 room_id")
+            op = body.get("op")
+            if not isinstance(op, dict):
+                # 也允许把操作字段平铺在请求体里
+                op = {k: v for k, v in body.items() if k not in ("room_id", "seq")}
+            result = live_store.enqueue(room_id, op, body.get("seq"))
+            self.send_json({"site_id": site_id, **result}, 201)
+
+        # ---------------- 直播：把待发操作按序推送到平台 ----------------
+        def _handle_live_sync(self) -> None:
+            body = self.read_json()
+            room_filter = body.get("room_id")
+            pending = live_store.pending(room_filter)
+            sent, failed = [], []
+            headers = {"X-Site-Id": site_id, "X-Site-Token": site_token}
+            for evt in pending:
+                op = json.loads(evt["payload_json"])
+                rid, seq = evt["room_id"], evt["seq"]
+                try:
+                    status, resp = request_json(
+                        "POST", f"{platform_url}/api/live/rooms/{rid}/ops",
+                        payload={"ops": [op]}, headers=headers, timeout=30,
+                    )
+                except (ConnectionError, HttpError) as exc:
+                    err = str(exc)
+                    # 平台不可达：保持 pending，断网恢复/站点重启后按序重发
+                    if isinstance(exc, ConnectionError):
+                        live_store.bump_attempt(rid, seq, err)
+                        failed.append({"room_id": rid, "seq": seq, "error": err,
+                                       "still_pending": True})
+                        break  # 保持顺序：后续操作等前序送达后再发
+                    live_store.mark_error(rid, seq, err)
+                    failed.append({"room_id": rid, "seq": seq, "error": err})
+                    continue
+                op_result = (resp.get("results") or [{}])[0]
+                st = op_result.get("status")
+                if st == "queued":
+                    # 平台仍在等前序（可能经其他途径乱序到达过）：保持 pending 下次重发
+                    live_store.bump_attempt(rid, seq, "platform queued: 等待前序操作")
+                    failed.append({"room_id": rid, "seq": seq,
+                                   "error": "platform queued", "still_pending": True})
+                    break
+                live_store.mark_acked(rid, seq, op_result)
+                sent.append({"room_id": rid, "seq": seq, "status": st,
+                             "reason": op_result.get("reason"),
+                             "idempotent_replay": op_result.get("idempotent_replay", False)})
+            self.send_json({"ok": not failed, "site_id": site_id, "sent": sent,
+                            "failed": failed,
+                            "pending_remaining": len(live_store.pending(room_filter))})
 
         # ---------------- 离线导入文件 ----------------
         def _handle_ingest(self) -> None:

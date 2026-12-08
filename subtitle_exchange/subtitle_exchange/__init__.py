@@ -14,5 +14,5 @@
 - site_server / platform_server: 两个相互独立的 HTTP 后端
 """
 
-__version__ = "1.0.0"
-SCHEMA_VERSION = 1
+__version__ = "1.1.0"
+SCHEMA_VERSION = 2

@@ -248,6 +248,150 @@ CREATE TABLE IF NOT EXISTS audit_log (
     detail TEXT,
     created_at TEXT NOT NULL
 );
+
+-- ======================= 直播房间（会堂交接 + 校对确认） =======================
+
+-- 直播房间：以已有作品开设；同一作品可开多个房间，各自独立交接与确认。
+-- 节目轴从 0 毫秒开始；confirmed_to 为已确认到的节目时刻（观众可读进度）。
+CREATE TABLE IF NOT EXISTS live_rooms (
+    room_id      TEXT PRIMARY KEY,
+    work_id      TEXT NOT NULL,
+    initial_hall TEXT NOT NULL,          -- 初始主会堂（负责 [0, 第一个切点) ）
+    confirmed_to INTEGER NOT NULL DEFAULT 0,
+    created_at   TEXT NOT NULL
+);
+
+-- 参与会堂（房间成员，必须是已注册站点）
+CREATE TABLE IF NOT EXISTS live_room_halls (
+    room_id TEXT NOT NULL,
+    site_id TEXT NOT NULL,
+    PRIMARY KEY (room_id, site_id)
+);
+
+-- 导播切点：at_ms 起由 site_id 接管（可改派未确认时刻；已确认区间不可改派）
+CREATE TABLE IF NOT EXISTS live_switches (
+    room_id    TEXT NOT NULL,
+    at_ms      INTEGER NOT NULL,
+    site_id    TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (room_id, at_ms)
+);
+
+-- 平台接收的直播操作：每房间、每站点独立连续序号。
+-- status: queued(乱序缓冲中) | applied | rejected(违规但序号已消耗，后续可继续)
+CREATE TABLE IF NOT EXISTS live_ops (
+    room_id      TEXT NOT NULL,
+    site_id      TEXT NOT NULL,
+    seq          INTEGER NOT NULL,
+    op_hash      TEXT NOT NULL,        -- 操作内容规范化哈希（幂等/冲突判定）
+    kind         TEXT NOT NULL,        -- upsert | delete | proofread
+    payload      TEXT NOT NULL,        -- 规范化 JSON（不含 seq）
+    status       TEXT NOT NULL,
+    reason       TEXT,
+    received_at  TEXT NOT NULL,
+    processed_at TEXT,
+    PRIMARY KEY (room_id, site_id, seq)
+);
+
+-- 同一序号提交不同内容的拒绝记录（可查询）
+CREATE TABLE IF NOT EXISTS live_seq_conflicts (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id        TEXT NOT NULL,
+    site_id        TEXT NOT NULL,
+    seq            INTEGER NOT NULL,
+    first_hash     TEXT NOT NULL,
+    offending_hash TEXT NOT NULL,
+    detail         TEXT,
+    created_at     TEXT NOT NULL
+);
+
+-- 平台侧当前字幕草稿（每房间每站点；确认时取快照）
+CREATE TABLE IF NOT EXISTS live_cues (
+    room_id     TEXT NOT NULL,
+    site_id     TEXT NOT NULL,
+    cue_id      TEXT NOT NULL,
+    start_ms    INTEGER NOT NULL,
+    end_ms      INTEGER NOT NULL,
+    text        TEXT NOT NULL,
+    updated_seq INTEGER NOT NULL,
+    PRIMARY KEY (room_id, site_id, cue_id)
+);
+
+-- 校对水位：每房间每站点单调不减
+CREATE TABLE IF NOT EXISTS live_proofread (
+    room_id TEXT NOT NULL,
+    site_id TEXT NOT NULL,
+    upto_ms INTEGER NOT NULL,
+    PRIMARY KEY (room_id, site_id)
+);
+
+-- 确认批次（confirm_id 幂等；to_ms 每房间严格递增）
+CREATE TABLE IF NOT EXISTS live_confirmations (
+    room_id    TEXT NOT NULL,
+    confirm_id TEXT NOT NULL,
+    from_ms    INTEGER NOT NULL,
+    to_ms      INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (room_id, confirm_id),
+    UNIQUE (room_id, to_ms)
+);
+
+-- 确认时段：[from_ms,to_ms) 按切点分段，每段记录负责会堂
+CREATE TABLE IF NOT EXISTS live_confirmed_segments (
+    room_id    TEXT NOT NULL,
+    confirm_id TEXT NOT NULL,
+    start_ms   INTEGER NOT NULL,
+    end_ms     INTEGER NOT NULL,
+    site_id    TEXT NOT NULL,
+    PRIMARY KEY (room_id, start_ms)
+);
+
+-- 确认字幕快照：观众可见内容，跨交接点/批次边界的字幕已按有效区间截取。
+-- 快照不可变：站点补传、导播改派、平台重启后按原游标读到的仍是这批内容。
+CREATE TABLE IF NOT EXISTS live_confirmed_cues (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id      TEXT NOT NULL,
+    confirm_id   TEXT NOT NULL,
+    seg_start_ms INTEGER NOT NULL,
+    site_id      TEXT NOT NULL,
+    cue_id       TEXT NOT NULL,
+    start_ms     INTEGER NOT NULL,
+    end_ms       INTEGER NOT NULL,
+    text         TEXT NOT NULL,
+    ord          INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_lcc_room ON live_confirmed_cues(room_id, confirm_id, ord);
+
+-- 站端直播发件箱（断网可录，重启后续发；每房间序号连续）
+CREATE TABLE IF NOT EXISTS live_outbox (
+    room_id     TEXT NOT NULL,
+    seq         INTEGER NOT NULL,
+    payload_json TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'pending',  -- pending | acked | error
+    result_json TEXT,
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    last_error  TEXT,
+    created_at  TEXT NOT NULL,
+    sent_at     TEXT,
+    PRIMARY KEY (room_id, seq)
+);
+
+-- 站端本地草稿镜像（离线时的本站视图）
+CREATE TABLE IF NOT EXISTS live_cues_local (
+    room_id  TEXT NOT NULL,
+    cue_id   TEXT NOT NULL,
+    start_ms INTEGER NOT NULL,
+    end_ms   INTEGER NOT NULL,
+    text     TEXT NOT NULL,
+    PRIMARY KEY (room_id, cue_id)
+);
+
+CREATE TABLE IF NOT EXISTS live_proof_local (
+    room_id TEXT PRIMARY KEY,
+    upto_ms INTEGER NOT NULL
+);
 """
 
 

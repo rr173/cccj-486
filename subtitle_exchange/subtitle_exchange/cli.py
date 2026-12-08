@@ -63,6 +63,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--host", default="127.0.0.1")
     sp.add_argument("--port", type=int, default=18080)
     sp.add_argument("--admin-token", default="subx-admin-token")
+    sp.add_argument("--audience-token", default="subx-audience-token",
+                    help="观众读取直播确认批次的令牌（与导播/站点权限分离）")
 
     sp = sub.add_parser("serve-site", help="启动社区会堂站点 HTTP 后端（独立进程/库）")
     sp.add_argument("--db", required=True)
@@ -147,7 +149,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if cmd == "serve-platform":
-        server = create_platform_server(args.db, args.public_root, args.host, args.port, args.admin_token)
+        server = create_platform_server(args.db, args.public_root, args.host, args.port,
+                                        args.admin_token, args.audience_token)
         run_server(server)
         return 0
 
