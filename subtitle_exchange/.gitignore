@@ -1,0 +1,10 @@
+# 运行产物与缓存
+runtime/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.db
+*.db-wal
+*.db-shm
+/tmp/

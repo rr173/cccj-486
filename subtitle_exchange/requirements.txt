@@ -1,0 +1,6 @@
+# 本项目仅使用 Python 标准库（http.server / sqlite3 / fractions / json / urllib / unittest ...）。
+# 目标运行环境：Python >= 3.10（开发验证环境为 Python 3.11.2 + SQLite 3.40.1）。
+# 无需安装任何第三方依赖。
+#
+# 可选（仅用于额外的“真实播放器解复用”抽检，验收脚本不依赖）：
+# ffmpeg

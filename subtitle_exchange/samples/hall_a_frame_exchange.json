@@ -1,0 +1,266 @@
+{
+  "schema": "subtitle-exchange/1",
+  "kind": "frame-exchange",
+  "format": "frame-rate-subtitle-exchange",
+  "work_id": "W-QS-01",
+  "title": "青石社区会堂 · 春季邻里讲座",
+  "source_lang": "zh",
+  "translation_lang": "en",
+  "fps": "24000/1001",
+  "rounding": "half_up",
+  "exported_by": "hall-a-offline-editor",
+  "export_note": "站点 A 离线编辑工具导出；帧时间按精确有理数换算，毫秒按 half_up 声明舍入",
+  "cues": [
+    {
+      "segment_key": "seg-001",
+      "seq": 1,
+      "start_frame": 0,
+      "end_frame": 48,
+      "overlap_reason": null,
+      "speaker": {
+        "id": "host-lin",
+        "name": "林秀兰（主持人）"
+      },
+      "tracks": [
+        {
+          "role": "source",
+          "lang": "zh",
+          "text": "各位邻居，晚上好！",
+          "lines": [
+            "各位邻居，晚上好！"
+          ]
+        },
+        {
+          "role": "translation",
+          "lang": "en",
+          "translator_id": "tr-chen",
+          "text": "Good evening, everyone!",
+          "lines": [
+            "Good evening, everyone!"
+          ]
+        }
+      ]
+    },
+    {
+      "segment_key": "seg-002",
+      "seq": 2,
+      "start_frame": 48,
+      "end_frame": 120,
+      "overlap_reason": null,
+      "speaker": {
+        "id": "host-lin",
+        "name": "林秀兰（主持人）"
+      },
+      "tracks": [
+        {
+          "role": "source",
+          "lang": "zh",
+          "text": "今天我们请来\n社区医生周大夫，\n讲讲春季养生。",
+          "lines": [
+            "今天我们请来",
+            "社区医生周大夫，",
+            "讲讲春季养生。"
+          ]
+        },
+        {
+          "role": "translation",
+          "lang": "en",
+          "translator_id": "tr-chen",
+          "text": "Today Dr. Zhou from the community clinic\nwill talk about spring health.",
+          "lines": [
+            "Today Dr. Zhou from the community clinic",
+            "will talk about spring health."
+          ]
+        }
+      ]
+    },
+    {
+      "segment_key": "seg-003",
+      "seq": 3,
+      "start_frame": 120,
+      "end_frame": 192,
+      "overlap_reason": null,
+      "speaker": {
+        "id": "doctor-zhou",
+        "name": "周明（社区医生）"
+      },
+      "tracks": [
+        {
+          "role": "source",
+          "lang": "zh",
+          "text": "春季养肝，\n要早睡早起，多喝水。",
+          "lines": [
+            "春季养肝，",
+            "要早睡早起，多喝水。"
+          ]
+        },
+        {
+          "role": "translation",
+          "lang": "en",
+          "translator_id": "tr-chen",
+          "text": "In spring, nourish the liver:\nsleep early, rise early, drink more water.",
+          "lines": [
+            "In spring, nourish the liver:",
+            "sleep early, rise early, drink more water."
+          ]
+        }
+      ]
+    },
+    {
+      "segment_key": "seg-004",
+      "seq": 4,
+      "start_frame": 192,
+      "end_frame": 264,
+      "overlap_reason": "重叠：主讲示范与画面动作说明同时进行（与 seg-005 时间相交）",
+      "speaker": {
+        "id": "doctor-zhou",
+        "name": "周明（社区医生）"
+      },
+      "tracks": [
+        {
+          "role": "source",
+          "lang": "zh",
+          "text": "这里有三个简单的动作。",
+          "lines": [
+            "这里有三个简单的动作。"
+          ]
+        },
+        {
+          "role": "translation",
+          "lang": "en",
+          "translator_id": "tr-chen",
+          "text": "Here are three simple exercises.",
+          "lines": [
+            "Here are three simple exercises."
+          ]
+        }
+      ]
+    },
+    {
+      "segment_key": "seg-005",
+      "seq": 5,
+      "start_frame": 240,
+      "end_frame": 300,
+      "overlap_reason": "重叠：听众插话提问，与 seg-004 主讲时段部分重叠",
+      "speaker": {
+        "id": "audience-wu",
+        "name": "小吴（听众）"
+      },
+      "tracks": [
+        {
+          "role": "source",
+          "lang": "zh",
+          "text": "周大夫，\n这个动作我能做吗？",
+          "lines": [
+            "周大夫，",
+            "这个动作我能做吗？"
+          ]
+        },
+        {
+          "role": "translation",
+          "lang": "en",
+          "translator_id": "tr-chen",
+          "text": "Doctor Zhou,\ncan I do this exercise?",
+          "lines": [
+            "Doctor Zhou,",
+            "can I do this exercise?"
+          ]
+        }
+      ]
+    },
+    {
+      "segment_key": "seg-006",
+      "seq": 6,
+      "start_frame": 300,
+      "end_frame": 360,
+      "overlap_reason": null,
+      "speaker": {
+        "id": "doctor-zhou",
+        "name": "周明（社区医生）"
+      },
+      "tracks": [
+        {
+          "role": "source",
+          "lang": "zh",
+          "text": "当然可以，\n慢一点就好。",
+          "lines": [
+            "当然可以，",
+            "慢一点就好。"
+          ]
+        },
+        {
+          "role": "translation",
+          "lang": "en",
+          "translator_id": "tr-chen",
+          "text": "Of course.\nJust take it slow.",
+          "lines": [
+            "Of course.",
+            "Just take it slow."
+          ]
+        }
+      ]
+    },
+    {
+      "segment_key": "seg-007",
+      "seq": 7,
+      "start_frame": 360,
+      "end_frame": 456,
+      "overlap_reason": null,
+      "speaker": {
+        "id": "host-lin",
+        "name": "林秀兰（主持人）"
+      },
+      "tracks": [
+        {
+          "role": "source",
+          "lang": "zh",
+          "text": "谢谢各位邻居的到来。",
+          "lines": [
+            "谢谢各位邻居的到来。"
+          ]
+        },
+        {
+          "role": "translation",
+          "lang": "en",
+          "translator_id": "tr-chen",
+          "text": "Thank you all for coming, neighbors.",
+          "lines": [
+            "Thank you all for coming, neighbors."
+          ]
+        }
+      ]
+    },
+    {
+      "segment_key": "seg-008",
+      "seq": 8,
+      "start_frame": 456,
+      "end_frame": 528,
+      "overlap_reason": null,
+      "speaker": {
+        "id": "host-lin",
+        "name": "林秀兰（主持人）"
+      },
+      "tracks": [
+        {
+          "role": "source",
+          "lang": "zh",
+          "text": "下周六同一时间，\n我们再见。",
+          "lines": [
+            "下周六同一时间，",
+            "我们再见。"
+          ]
+        },
+        {
+          "role": "translation",
+          "lang": "en",
+          "translator_id": "tr-chen",
+          "text": "See you again\nsame time next Saturday.",
+          "lines": [
+            "See you again",
+            "same time next Saturday."
+          ]
+        }
+      ]
+    }
+  ]
+}

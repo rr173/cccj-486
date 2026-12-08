@@ -1,0 +1,62 @@
+WEBVTT - Hall B web editor export
+NOTE 导入约定：每个 cue 内单独一行 --- 分隔原文块与译文块；原文/译文块内部可含多行。
+NOTE 本文件使用 CRLF 行尾；时间为毫秒整数（由同一帧表按 half_up 换算）。
+
+seg-001
+00:00:00.000 --> 00:00:02.002
+<v 林秀兰（主持人）>各位邻居，晚上好！</v>
+---
+Good evening, everyone!
+
+seg-002
+00:00:02.002 --> 00:00:05.005
+<v 林秀兰（主持人）>今天我们请来
+社区医生周大夫，
+讲讲春季养生。</v>
+---
+Today Dr. Zhou from the community clinic
+will talk about spring health.
+
+seg-003
+00:00:05.005 --> 00:00:08.008
+<v 周明（社区医生）>春季养肝，
+要早睡早起，多喝水。</v>
+---
+In spring, nourish the liver:
+sleep early, rise early, drink more water.
+
+seg-004
+00:00:08.008 --> 00:00:11.011
+<v 周明（社区医生）>这里有三个简单的动作。</v>
+---
+Here are three simple exercises.
+
+seg-005
+00:00:10.010 --> 00:00:12.513
+<v 小吴（听众）>周大夫，
+这个动作我能做吗？</v>
+---
+Doctor Zhou,
+can I do this exercise?
+
+seg-006
+00:00:12.513 --> 00:00:15.015
+<v 周明（社区医生）>当然可以，
+慢一点就好。</v>
+---
+Of course.
+Just take it slow.
+
+seg-007
+00:00:15.015 --> 00:00:19.019
+<v 林秀兰（主持人）>谢谢各位邻居的到来。</v>
+---
+Thank you all for coming, neighbors.
+
+seg-008
+00:00:19.019 --> 00:00:22.022
+<v 林秀兰（主持人）>下周六同一时间，
+我们再见。</v>
+---
+See you again
+same time next Saturday.

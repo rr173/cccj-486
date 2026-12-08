@@ -1,0 +1,156 @@
+{
+  "work_id": "W-QS-01",
+  "fps": "24000/1001",
+  "rounding": "half_up",
+  "timing": {
+    "seg-001": {
+      "start_ms_exact": "0",
+      "end_ms_exact": "2002",
+      "pub_start_ms": 0,
+      "pub_end_ms": 2002,
+      "start_frame": 0,
+      "end_frame": 48
+    },
+    "seg-002": {
+      "start_ms_exact": "2002",
+      "end_ms_exact": "5005",
+      "pub_start_ms": 2002,
+      "pub_end_ms": 5005,
+      "start_frame": 48,
+      "end_frame": 120
+    },
+    "seg-003": {
+      "start_ms_exact": "5005",
+      "end_ms_exact": "8008",
+      "pub_start_ms": 5005,
+      "pub_end_ms": 8008,
+      "start_frame": 120,
+      "end_frame": 192
+    },
+    "seg-004": {
+      "start_ms_exact": "8008",
+      "end_ms_exact": "11011",
+      "pub_start_ms": 8008,
+      "pub_end_ms": 11011,
+      "start_frame": 192,
+      "end_frame": 264
+    },
+    "seg-005": {
+      "start_ms_exact": "10010",
+      "end_ms_exact": "25025/2",
+      "pub_start_ms": 10010,
+      "pub_end_ms": 12513,
+      "start_frame": 240,
+      "end_frame": 300
+    },
+    "seg-006": {
+      "start_ms_exact": "25025/2",
+      "end_ms_exact": "15015",
+      "pub_start_ms": 12513,
+      "pub_end_ms": 15015,
+      "start_frame": 300,
+      "end_frame": 360
+    },
+    "seg-007": {
+      "start_ms_exact": "15015",
+      "end_ms_exact": "19019",
+      "pub_start_ms": 15015,
+      "pub_end_ms": 19019,
+      "start_frame": 360,
+      "end_frame": 456
+    },
+    "seg-008": {
+      "start_ms_exact": "19019",
+      "end_ms_exact": "22022",
+      "pub_start_ms": 19019,
+      "pub_end_ms": 22022,
+      "start_frame": 456,
+      "end_frame": 528
+    }
+  },
+  "seg005_end_rounds_half_up": {
+    "exact_end_ms": "25025/2",
+    "pub_end_ms": 12513
+  },
+  "special_vtt": {
+    "work_id": "W-SPECIAL-VTT",
+    "keys": [
+      "sb-vtt-1",
+      "sb-vtt-2",
+      "sb-vtt-3"
+    ],
+    "texts": [
+      "特殊换行第一行\n特殊换行第二行",
+      "三行换行样例：\n春风吹过青石巷，\n邻里围坐话家常。",
+      "  行首保留两个空格\n行尾保留三个空格   \nMixed 中文 and English line"
+    ]
+  },
+  "special_srt": {
+    "work_id": "W-SPECIAL-SRT",
+    "texts": [
+      "SRT 特殊换行第一行\nSRT 特殊换行第二行",
+      "SRT 三行样例：\n第一行内容\n第二行内容\n第三行内容",
+      "SRT 与 WebVTT 都应逐行保留换行\nSpecial break check OK"
+    ]
+  },
+  "conflict": {
+    "segment_key": "seg-007",
+    "site_a_revision": "hall-a:seg-007:source:edit-a",
+    "site_a_text": "感谢各位邻居今晚的到来！",
+    "site_b_revision": "hall-b:seg-007:source:edit-b",
+    "site_b_text": "谢谢大家今晚来参加讲座。",
+    "chosen": "hall-b:seg-007:source:edit-b"
+  },
+  "grants": {
+    "g1": {
+      "auth_id": "AUTH-CHEN-BROAD-1",
+      "priority": 10,
+      "version": 1,
+      "scope_type": "time_range",
+      "scope_ref": {
+        "start_ms": 0,
+        "end_ms": 12000
+      }
+    },
+    "g2": {
+      "auth_id": "AUTH-CHEN-SUPP-2",
+      "priority": 100,
+      "version": 2,
+      "scope_type": "time_range",
+      "scope_ref": {
+        "start_ms": 10000,
+        "end_ms": 22022
+      }
+    }
+  },
+  "revocations": {
+    "r1": {
+      "revocation_id": "REV-G1-GRANT",
+      "scope_type": "grant",
+      "auth_id": "AUTH-CHEN-BROAD-1"
+    },
+    "r2": {
+      "revocation_id": "REV-CHEN-WORK",
+      "scope_type": "work"
+    }
+  },
+  "visible_after_revoke_g1": [
+    "seg-004",
+    "seg-005",
+    "seg-006",
+    "seg-007",
+    "seg-008"
+  ],
+  "visible_after_full_revoke": [],
+  "hidden_phrase_after_r1": "Good evening, everyone!",
+  "all_english_phrases": [
+    "Good evening, everyone!",
+    "Today Dr. Zhou from the community clinic",
+    "In spring, nourish the liver:",
+    "Here are three simple exercises.",
+    "Doctor Zhou,",
+    "Of course.",
+    "Thank you all for coming, neighbors.",
+    "See you again"
+  ]
+}
